@@ -30,22 +30,50 @@ wifi:
 
 captive_portal:
 
+# Tracks what the nav bar's home/back button currently does, and whether the
+# screensaver is active (so a wake-touch doesn't fight with normal navigation).
+globals:
+  - id: home_btn_is_back
+    type: bool
+    restore_value: no
+    initial_value: 'false'
+  - id: screensaver_active
+    type: bool
+    restore_value: no
+    initial_value: 'false'
+
 # CYD (ESP32-2432S028R) display + touch pins
 spi:
   clk_pin: GPIO14
   mosi_pin: GPIO13
   miso_pin: GPIO12
 
+# Backlight PWM - GPIO21 is the documented pin for the ESP32-2432S028R,
+# but this varies between CYD hardware revisions. Verify against your board.
+output:
+  - platform: ledc
+    pin: GPIO21
+    id: backlight_pwm
+
+light:
+  - platform: monochromatic
+    output: backlight_pwm
+    name: "Display Backlight"
+    id: backlight
+    restore_mode: ALWAYS_ON
+
 display:
   - platform: ili9xxx
+    id: my_display
     model: ILI9341
     cs_pin: GPIO15
     dc_pin: GPIO2
     reset_pin: GPIO4
-    rotation: 270
+    invert_colors: true
 
 touchscreen:
   platform: xpt2046
+  id: my_touchscreen
   cs_pin: GPIO33
   interrupt_pin: GPIO36
   update_interval: 50ms
@@ -53,3 +81,402 @@ touchscreen:
     swap_xy: true
     mirror_x: false
     mirror_y: true
+  # Placeholder raw ADC values - required by schema but device-specific.
+  # Replace with real readings from the on-device calibration process:
+  # https://esphome.io/components/touchscreen/xpt2046/#calibration
+  calibration:
+    x_min: 230
+    x_max: 3860
+    y_min: 230
+    y_max: 3860
+  # Wake from the screensaver on any touch: restore full brightness and
+  # bring back the normal top layer + dashboard page. Only fires while the
+  # screensaver is actually active, so normal taps aren't overridden.
+  on_touch:
+    - then:
+        - if:
+            condition:
+              lambda: 'return id(screensaver_active);'
+            then:
+              - globals.set:
+                  id: screensaver_active
+                  value: 'false'
+              - globals.set:
+                  id: home_btn_is_back
+                  value: 'false'
+              - light.turn_on:
+                  id: backlight
+                  brightness: 100%
+              - lvgl.widget.show: status_bar
+              - lvgl.widget.show: nav_bar
+              - lvgl.page.show: dashboard_page
+              - lvgl.label.update:
+                  id: btn_home_label
+                  text: "Home"
+
+# Landscape resolution after rotation: 320x240.
+# Nav bar occupies the lower 1/4 of the screen (y 180-240).
+lvgl:
+  displays:
+    - my_display
+  touchscreens:
+    - my_touchscreen
+  rotation: 270
+  pages:
+    # Concrete page shown at boot / on wake, cloned from the "default_page" Schablone.
+    - id: dashboard_page
+      widgets:
+        # Upper 1/3 (y 0-80)
+        - button:
+            id: dash_btn_1
+            x: 0
+            y: 0
+            width: 107
+            height: 80
+            widgets:
+              - label:
+                  text: "Empty"
+        - button:
+            id: dash_btn_2
+            x: 107
+            y: 0
+            width: 107
+            height: 80
+            widgets:
+              - label:
+                  text: "Empty"
+        - button:
+            id: dash_btn_3
+            x: 214
+            y: 0
+            width: 106
+            height: 80
+            widgets:
+              - label:
+                  text: "Empty"
+        # Middle 1/3 (y 80-160)
+        - button:
+            id: dash_btn_4
+            x: 0
+            y: 80
+            width: 107
+            height: 80
+            widgets:
+              - label:
+                  text: "Empty"
+        - button:
+            id: dash_btn_5
+            x: 107
+            y: 80
+            width: 107
+            height: 80
+            widgets:
+              - label:
+                  text: "Empty"
+        - button:
+            id: dash_btn_6
+            x: 214
+            y: 80
+            width: 106
+            height: 80
+            widgets:
+              - label:
+                  text: "Empty"
+    # Opened by the nav bar's home/back button. Same grid as dashboard_page.
+    - id: categories_page
+      widgets:
+        # Upper 1/3 (y 0-80)
+        - button:
+            id: cat_btn_light
+            x: 0
+            y: 0
+            width: 107
+            height: 80
+            widgets:
+              - label:
+                  text: "Light"
+        - button:
+            id: cat_btn_thermo
+            x: 107
+            y: 0
+            width: 107
+            height: 80
+            widgets:
+              - label:
+                  text: "Thermo"
+        - button:
+            id: cat_btn_media
+            x: 214
+            y: 0
+            width: 106
+            height: 80
+            widgets:
+              - label:
+                  text: "Media"
+        # Middle 1/3 (y 80-160)
+        - button:
+            id: cat_btn_scenes
+            x: 0
+            y: 80
+            width: 107
+            height: 80
+            widgets:
+              - label:
+                  text: "Scenes"
+        - button:
+            id: cat_btn_switches
+            x: 107
+            y: 80
+            width: 107
+            height: 80
+            widgets:
+              - label:
+                  text: "Switches"
+        - button:
+            id: cat_btn_sensors
+            x: 214
+            y: 80
+            width: 106
+            height: 80
+            widgets:
+              - label:
+                  text: "Sensors"
+    # Template ("Schablone") for future pages - not shown directly.
+    - id: default_page
+      widgets:
+        # Upper 1/3 (y 0-80)
+        - button:
+            id: btn_1
+            x: 0
+            y: 0
+            width: 107
+            height: 80
+            widgets:
+              - label:
+                  text: "Empty"
+        - button:
+            id: btn_2
+            x: 107
+            y: 0
+            width: 107
+            height: 80
+            widgets:
+              - label:
+                  text: "Empty"
+        - button:
+            id: btn_3
+            x: 214
+            y: 0
+            width: 106
+            height: 80
+            widgets:
+              - label:
+                  text: "Empty"
+        # Middle 1/3 (y 80-160)
+        - button:
+            id: btn_4
+            x: 0
+            y: 80
+            width: 107
+            height: 80
+            widgets:
+              - label:
+                  text: "Empty"
+        - button:
+            id: btn_5
+            x: 107
+            y: 80
+            width: 107
+            height: 80
+            widgets:
+              - label:
+                  text: "Empty"
+        - button:
+            id: btn_6
+            x: 214
+            y: 80
+            width: 106
+            height: 80
+            widgets:
+              - label:
+                  text: "Empty"
+    # Screensaver widgets - switched to while still at 0% brightness (invisible),
+    # then revealed 3s later by raising the backlight to 30%.
+    - id: screensaver_page
+      widgets:
+        # Top 2/3 (y 0-160): time, big and centered
+        - label:
+            id: ss_time
+            x: 0
+            y: 0
+            width: 320
+            height: 160
+            text_font: montserrat_48
+            text_align: center
+            text: "Time"
+        # Upper 1/2 of lower 1/3 (y 160-200): date
+        - label:
+            id: ss_date
+            x: 0
+            y: 160
+            width: 320
+            height: 40
+            text_align: center
+            text: "Date"
+        # Lower 1/2 of lower 1/3 (y 200-240): temperature + weather side by side
+        - label:
+            id: ss_temp
+            x: 0
+            y: 200
+            width: 160
+            height: 40
+            text_align: center
+            text: "Temp"
+        - label:
+            id: ss_weather
+            x: 160
+            y: 200
+            width: 160
+            height: 40
+            text_align: center
+            text: "Weather"
+  on_idle:
+    # Phase 1 (10s no touch): dim to 0%, hide the top layer, and switch to the
+    # screensaver page while still dark so the switch itself is invisible.
+    - timeout: 10s
+      then:
+        - globals.set:
+            id: screensaver_active
+            value: 'true'
+        - light.turn_off: backlight
+        - lvgl.widget.hide: status_bar
+        - lvgl.widget.hide: nav_bar
+        - lvgl.page.show: screensaver_page
+    # Phase 2 (10s + 3s): reveal the already-loaded screensaver by dimming up to 30%.
+    - timeout: 13s
+      then:
+        - light.turn_on:
+            id: backlight
+            brightness: 30%
+  top_layer:
+    widgets:
+      # Status bar (y 160-180) - gap between page content and nav bar
+      - obj:
+          id: status_bar
+          x: 0
+          y: 160
+          width: 320
+          height: 20
+          pad_all: 0
+          widgets:
+            - label:
+                id: status_time
+                x: 0
+                y: 0
+                width: 64
+                height: 20
+                text: "Time"
+            - label:
+                id: status_date
+                x: 64
+                y: 0
+                width: 64
+                height: 20
+                text: "Date"
+            - label:
+                id: status_temp
+                x: 128
+                y: 0
+                width: 64
+                height: 20
+                text: "Temp"
+            - label:
+                id: status_weather
+                x: 192
+                y: 0
+                width: 64
+                height: 20
+                text: "Weather"
+            - label:
+                id: status_wifi
+                x: 256
+                y: 0
+                width: 64
+                height: 20
+                text: "Wifi"
+      - obj:
+          id: nav_bar
+          x: 0
+          y: 180
+          width: 320
+          height: 60
+          pad_all: 0
+          widgets:
+            - button:
+                id: btn_nav_l
+                x: 0
+                y: 0
+                width: 64
+                height: 60
+                widgets:
+                  - label:
+                      text: "Nav L"
+            # Default function is Home -> Categories; once on Categories it
+            # becomes Back -> Dashboard. Toggles home_btn_is_back each press.
+            - button:
+                id: btn_home
+                x: 64
+                y: 0
+                width: 64
+                height: 60
+                on_click:
+                  - if:
+                      condition:
+                        lambda: 'return id(home_btn_is_back);'
+                      then:
+                        - globals.set:
+                            id: home_btn_is_back
+                            value: 'false'
+                        - lvgl.label.update:
+                            id: btn_home_label
+                            text: "Home"
+                        - lvgl.page.show: dashboard_page
+                      else:
+                        - globals.set:
+                            id: home_btn_is_back
+                            value: 'true'
+                        - lvgl.label.update:
+                            id: btn_home_label
+                            text: "Back"
+                        - lvgl.page.show: categories_page
+                widgets:
+                  - label:
+                      id: btn_home_label
+                      text: "Home"
+            - button:
+                id: btn_all_off
+                x: 128
+                y: 0
+                width: 64
+                height: 60
+                widgets:
+                  - label:
+                      text: "All off"
+            - button:
+                id: btn_settings
+                x: 192
+                y: 0
+                width: 64
+                height: 60
+                widgets:
+                  - label:
+                      text: "Settings"
+            - button:
+                id: btn_nav_r
+                x: 256
+                y: 0
+                width: 64
+                height: 60
+                widgets:
+                  - label:
+                      text: "Nav R"
